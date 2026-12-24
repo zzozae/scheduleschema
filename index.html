@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ScheduleBuilder — 겨울방학 학습 플래너</title>
+
+  <!-- iOS 홈 화면 추가 (웹 앱) 설정 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ScheduleBuilder" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2563EB" />
+
+  <!-- 홈 화면 아이콘 (SVG 인라인 데이터) -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%232563EB'/><path d='M52 40v18m76-18v18M42 74h96M50 58h80a10 10 0 0110 10v68a10 10 0 01-10 10H50a10 10 0 01-10-10V68a10 10 0 0110-10z' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas CDN for image export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Pretendard Korean Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            surface: {
+              light: '#F8F9FA',
+              dark: '#0F1115',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Pretendard', sans-serif; }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.4); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.7); }
+
+    /* Drag ghost & hover states */
+    .drop-active {
+      background-color: rgba(59, 130, 246, 0.12) !important;
+      outline: 2px dashed #3B82F6;
+      outline-offset: -2px;
+    }
+    .dibot-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      border-top: 2px dashed #EF4444;
+      z-index: 25;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-[#F8F9FA] dark:bg-[#0F1115] text-gray-900 dark:text-gray-100 antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top Navigation & Summary Dashboard -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-[#161920]/85 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">ScheduleBuilder</h1>
+            <p class="text-xs text-gray-500 dark:text-gray-400">겨울방학 자습 · 학원 통합 플래너</p>
+          </div>
+        </div>
+
+        <!-- Dashboard Stats -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+          <div class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 flex items-center gap-2">
+            <span class="text-gray-500 dark:text-gray-400">자습 총량</span>
+            <span id="stat-total-hours" class="font-bold text-blue-600 dark:text-blue-400">0.0h</span>
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 flex items-center gap-2">
+            <span class="text-gray-500 dark:text-gray-400">완료율</span>
+            <span id="stat-completion" class="font-bold text-emerald-600 dark:text-emerald-400">0/0 (0%)</span>
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 hidden md:flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-blue-500"></span>
+            <span class="text-gray-500 dark:text-gray-400">디벗</span>
+            <span id="stat-dibot-hours" class="font-semibold">0.0h</span>
+            <span class="text-gray-300 dark:text-gray-600">|</span>
+            <span class="inline-block w-2 h-2 rounded-full bg-purple-500"></span>
+            <span class="text-gray-500 dark:text-gray-400">패드/종이</span>
+            <span id="stat-paper-hours" class="font-semibold">0.0h</span>
+          </div>
+        </div>
+
+        <!-- Toolbar Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btn-export-img" title="시간표 이미지 저장" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="hidden sm:inline">이미지 저장</span>
+          </button>
+          <button id="btn-export" title="JSON 내보내기" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span class="hidden sm:inline">내보내기</span>
+          </button>
+          <label title="JSON 불러오기" class="cursor-pointer px-2.5 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span class="hidden sm:inline">불러오기</span>
+            <input id="input-import" type="file" accept=".json" class="hidden" />
+          </label>
+          <button id="btn-reset" title="기본 시간표 복원" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 transition">
+            초기화
+          </button>
+          <button id="btn-theme" title="다크 모드 전환" class="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 transition">
+            <svg id="icon-moon" class="w-4 h-4 dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            <svg id="icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row gap-5">
+
+    <!-- Left Sidebar: Study Task Backlog -->
+    <aside class="w-full lg:w-80 shrink-0 flex flex-col gap-4">
+      <div class="bg-white dark:bg-[#161920] rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-sm p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold">학습 백로그</h2>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">시간표로 드래그하거나 선택 후 빈 칸 클릭</p>
+          </div>
+          <button id="btn-open-modal" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition">
+            + 새 과제
+          </button>
+        </div>
+
+        <!-- Active Selected Indicator -->
+        <div id="selected-hint" class="hidden px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
+          <span id="selected-hint-text" class="truncate font-medium"></span>
+          <button id="btn-clear-selection" class="ml-2 text-blue-500 hover:text-blue-700 font-bold">취소</button>
+        </div>
+
+        <!-- Backlog Cards -->
+        <div id="backlog-list" class="flex flex-col gap-2 max-h-[420px] lg:max-h-[calc(100vh-300px)] overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- Device Constraint Quick Legend -->
+      <div class="bg-white dark:bg-[#161920] rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-sm p-4 text-xs space-y-2.5">
+        <div class="flex items-center gap-2 font-bold text-gray-800 dark:text-gray-200">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+          <span>핵심 제약 가이드</span>
+        </div>
+        <p class="text-gray-600 dark:text-gray-400 leading-relaxed">
+          <strong class="text-red-500">22:00 디벗 셧다운</strong> 이후에 <span class="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium">디벗 전용</span> 과제를 배치하면 경고 표시가 나타납니다. 개인 패드나 종이책 과제로 전환하세요.
+        </p>
+        <div class="flex flex-wrap gap-1.5 pt-1">
+          <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800">디벗</span>
+          <span class="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800">개인 패드</span>
+          <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800">종이책</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">학원·고정</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Main Area: Weekly Timetable Grid -->
+    <section id="timetable-capture" class="flex-1 min-w-0 bg-white dark:bg-[#161920] rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col">
+      <div class="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold">주간 시간표 (08:00 – 24:00)</h2>
+          <span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">30분 단위</span>
+        </div>
+        <span class="text-[11px] text-gray-400 hidden sm:inline">블록 클릭: 완료 토글 · 하단 핸들/버튼: 길이 조절</span>
+      </div>
+
+      <!-- Horizontal scroll wrapper for small screens -->
+      <div class="overflow-x-auto flex-1">
+        <div class="min-w-[780px] relative">
+          <!-- Day Headers -->
+          <div id="grid-header" class="grid grid-cols-[64px_repeat(7,1fr)] sticky top-0 z-20 bg-white dark:bg-[#161920] border-b border-gray-200 dark:border-gray-800 text-xs font-bold text-center">
+            <div class="py-2.5 text-gray-400 font-medium border-r border-gray-100 dark:border-gray-800">시간</div>
+            <!-- Days injected by JS -->
+          </div>
+
+          <!-- Grid Body -->
+          <div id="grid-body" class="relative grid grid-cols-[64px_repeat(7,1fr)]">
+            <!-- Time column -->
+            <div id="time-axis" class="relative border-r border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/20"></div>
+            <!-- 7 Day Columns injected by JS -->
+
+            <!-- 22:00 Dibot Shutdown Warning Line -->
+            <div id="dibot-shutdown-line" class="dibot-line" style="top: 0;">
+              <div class="absolute -top-3 right-2 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                22:00 디벗 셧다운
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom Task Modal -->
+  <div id="task-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-[#1C2028] rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl w-full max-w-md p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">새 학습 과제 추가</h3>
+        <button id="btn-close-modal" class="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">✕</button>
+      </div>
+      <form id="task-form" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">과제명</label>
+          <input id="f-title" type="text" required placeholder="예: 자이스토리 삼각함수 ★ 회독" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-transparent focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">과목 색상</label>
+            <select id="f-color" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1C2028] outline-none">
+              <option value="blue">파랑 (수학)</option>
+              <option value="purple">보라 (국어)</option>
+              <option value="emerald">초록 (과탐)</option>
+              <option value="amber">주황 (영어)</option>
+              <option value="pink">분홍 (암기/자투리)</option>
+              <option value="rose">빨강 (모의고사)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">소요 시간 (분)</label>
+            <select id="f-duration" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1C2028] outline-none">
+              <option value="30">30분</option>
+              <option value="60" selected>60분 (1시간)</option>
+              <option value="90">90분 (1시간 30분)</option>
+              <option value="120">120분 (2시간)</option>
+              <option value="150">150분 (2시간 30분)</option>
+              <option value="180">180분 (3시간)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">기기 태그</label>
+          <select id="f-device" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1C2028] outline-none">
+            <option value="디벗">디벗 (22:00 셧다운 경고 적용)</option>
+            <option value="개인 패드">개인 패드</option>
+            <option value="종이책">종이책</option>
+            <option value="종이책/개인 패드">종이책/개인 패드</option>
+            <option value="학원·고정">학원·고정 (잠금)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">메모 (선택)</label>
+          <input id="f-notes" type="text" placeholder="예: 틀린 문제 해설 1분 컷" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-transparent focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" id="btn-cancel-modal" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700">취소</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">백로그에 추가</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Image Preview & Save Modal -->
+  <div id="img-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-[#1C2028] rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">시간표 이미지 저장</h3>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">이미지를 <strong>길게 눌러 "사진에 저장"</strong>(모바일) 또는 <strong>우클릭 → 다른 이름으로 저장</strong>(PC)하세요.</p>
+        </div>
+        <button id="btn-close-img-modal" class="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">✕</button>
+      </div>
+      <div class="p-4 overflow-auto flex-1 bg-gray-100 dark:bg-[#0F1115] flex items-center justify-center">
+        <img id="preview-img" src="" alt="주간 시간표 미리보기" class="max-w-full h-auto rounded-xl shadow-md border border-gray-200 dark:border-gray-700" />
+      </div>
+      <div class="px-5 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-end gap-2">
+        <button id="btn-direct-download" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+          파일 다운로드 시도
+        </button>
+        <button id="btn-close-img-modal-2" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // Configuration & Constants
+    // ==========================================
+    const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+    const START_HOUR = 8;   // 08:00
+    const END_HOUR = 24;    // 24:00
+    const TOTAL_SLOTS = (END_HOUR - START_HOUR) * 2; // 32 half-hour slots
+    const SLOT_HEIGHT = 28; // px per 30-min slot (total height = 896px)
+    const DIBOT_SHUTDOWN_SLOT = (22 - START_HOUR) * 2; // slot index 28 (22:00)
+    const STORAGE_KEY = 'schedule_builder_v1';
+
+    const COLOR_STYLES = {
+      blue:    { bg: 'bg-blue-50 dark:bg-blue-950/60', border: 'border-blue-300 dark:border-blue-700', text: 'text-blue-800 dark:text-blue-200', badge: 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300', dot: 'bg-blue-500' },
+      purple:  { bg: 'bg-purple-50 dark:bg-purple-950/60', border: 'border-purple-300 dark:border-purple-700', text: 'text-purple-800 dark:text-purple-200', badge: 'bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300', dot: 'bg-purple-500' },
+      emerald: { bg: 'bg-emerald-50 dark:bg-emerald-950/60', border: 'border-emerald-300 dark:border-emerald-700', text: 'text-emerald-800 dark:text-emerald-200', badge: 'bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500' },
+      amber:   { bg: 'bg-amber-50 dark:bg-amber-950/60', border: 'border-amber-300 dark:border-amber-700', text: 'text-amber-800 dark:text-amber-200', badge: 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300', dot: 'bg-amber-500' },
+      pink:    { bg: 'bg-pink-50 dark:bg-pink-950/60', border: 'border-pink-300 dark:border-pink-700', text: 'text-pink-800 dark:text-pink-200', badge: 'bg-pink-100 dark:bg-pink-900 text-pink-700 dark:text-pink-300', dot: 'bg-pink-500' },
+      rose:    { bg: 'bg-rose-50 dark:bg-rose-950/60', border: 'border-rose-300 dark:border-rose-700', text: 'text-rose-800 dark:text-rose-200', badge: 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-300', dot: 'bg-rose-500' },
+      slate:   { bg: 'bg-slate-200/80 dark:bg-slate-800/90', border: 'border-slate-400/70 dark:border-slate-600', text: 'text-slate-800 dark:text-slate-200', badge: 'bg-slate-300/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200', dot: 'bg-slate-500' },
+    };
+
+    // Default Seed Data
+    function getDefaultState() {
+      return {
+        theme: 'light',
+        backlog: [
+          { id: 't-jai', title: '자이스토리 (대수)', color: 'blue', duration: 90, device: '디벗', notes: '12/31까지 올인 · ★ 회독' },
+          { id: 't-rnp', title: '이원준 RNP 텍스트 독학', color: 'purple', duration: 60, device: '종이책/개인 패드', notes: '이론 정독, 막히는 부분만 발췌' },
+          { id: 't-earth', title: '완자 지구과학 독학', color: 'emerald', duration: 60, device: '종이책/개인 패드', notes: '소단원 개념 + 확인 문제' },
+          { id: 't-kiss', title: '션티 KISSave 발췌 해설', color: 'amber', duration: 60, device: '개인 패드', notes: '학원 숙제 중 모르는 문제만 Q&A' },
+          { id: 't-voca', title: '영단어 Unit 4개 암기', color: 'pink', duration: 30, device: '종이책', notes: '자투리 / 취침 전 15~30분' },
+          { id: 't-kmo', title: '국어 모의고사 1회', color: 'rose', duration: 90, device: '종이책', notes: '80분 타이머 실전 + 채점' },
+        ],
+        blocks: [
+          // Fixed Academy & Church Schedules
+          { id: 'fix-eng-mon', day: 0, startSlot: 22, slots: 6, title: '영어 학원', color: 'slate', device: '학원·고정', notes: '19:00–22:00', fixed: true, completed: false },
+          { id: 'fix-eng-thu', day: 3, startSlot: 22, slots: 6, title: '영어 학원', color: 'slate', device: '학원·고정', notes: '19:00–22:00', fixed: true, completed: false },
+          { id: 'fix-kor-fri', day: 4, startSlot: 19, slots: 6, title: '국어 학원', color: 'slate', device: '학원·고정', notes: '17:30–20:30', fixed: true, completed: false },
+          { id: 'fix-alg-sat', day: 5, startSlot: 10, slots: 8, title: '대수 학원', color: 'slate', device: '학원·고정', notes: '13:00–17:00', fixed: true, completed: false },
+          { id: 'fix-chu-sat', day: 5, startSlot: 18, slots: 4, title: '성당 (주일학교 방학)', color: 'slate', device: '학원·고정', notes: '17:00–19:00', fixed: true, completed: false },
+          { id: 'fix-geo-sun', day: 6, startSlot: 20, slots: 8, title: '기하 학원 (12/27 개강)', color: 'slate', device: '학원·고정', notes: '18:00–22:00', fixed: true, completed: false },
+
+          // Starter Study Blocks (example placement)
+          { id: 's-1', day: 0, startSlot: 16, slots: 3, title: '자이스토리 (대수)', color: 'blue', device: '디벗', notes: '지수·로그 양치기', fixed: false, completed: false },
+          { id: 's-2', day: 0, startSlot: 28, slots: 2, title: '완자 지구과학 독학', color: 'emerald', device: '종이책/개인 패드', notes: '22:00 이후 종이책 전환', fixed: false, completed: false },
+          { id: 's-3', day: 5, startSlot: 3, slots: 6, title: '자이스토리 (대수)', color: 'blue', device: '디벗', notes: '대수 학원 전 수학 올인', fixed: false, completed: false },
+          { id: 's-4', day: 6, startSlot: 1, slots: 3, title: '국어 모의고사 1회', color: 'rose', device: '종이책', notes: '80분 실전 풀이', fixed: false, completed: false },
+        ]
+      };
+    }
+
+    // State
+    let state = loadState();
+    let selectedBacklogId = null; // For click-to-place convenience
+    let dragPayload = null;       // { type: 'backlog' | 'block', id: string }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.backlog) && Array.isArray(parsed.blocks)) return parsed;
+        }
+      } catch (e) { console.error(e); }
+      return getDefaultState();
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { console.error(e); }
+    }
+
+    // Helper: format slot index to HH:MM
+    function slotToTime(slot) {
+      const totalMins = START_HOUR * 60 + slot * 30;
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    // Toast notification
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        info: 'bg-gray-900 text-white dark:bg-white dark:text-gray-900',
+        warn: 'bg-red-600 text-white border border-red-400',
+        success: 'bg-emerald-600 text-white',
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg transition-all duration-300 flex items-center gap-2 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    // Check Dibot 22:00 conflict
+    function isDibotViolation(device, startSlot, slots) {
+      if (device !== '디벗') return false;
+      const endSlot = startSlot + slots;
+      return endSlot > DIBOT_SHUTDOWN_SLOT;
+    }
+
+    // ==========================================
+    // Rendering Functions
+    // ==========================================
+    function applyTheme() {
+      if (state.theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function renderDashboard() {
+      const studyBlocks = state.blocks.filter(b => !b.fixed);
+      const totalMinutes = studyBlocks.reduce((acc, b) => acc + b.slots * 30, 0);
+      const completedCount = studyBlocks.filter(b => b.completed).length;
+      const totalCount = studyBlocks.length;
+      const pct = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
+
+      const dibotMins = studyBlocks.filter(b => b.device === '디벗').reduce((acc, b) => acc + b.slots * 30, 0);
+      const paperMins = totalMinutes - dibotMins;
+
+      document.getElementById('stat-total-hours').textContent = `${(totalMinutes / 60).toFixed(1)}h`;
+      document.getElementById('stat-completion').textContent = `${completedCount}/${totalCount} (${pct}%)`;
+      document.getElementById('stat-dibot-hours').textContent = `${(dibotMins / 60).toFixed(1)}h`;
+      document.getElementById('stat-paper-hours').textContent = `${(paperMins / 60).toFixed(1)}h`;
+    }
+
+    function renderBacklog() {
+      const list = document.getElementById('backlog-list');
+      list.innerHTML = '';
+
+      state.backlog.forEach(item => {
+        const st = COLOR_STYLES[item.color] || COLOR_STYLES.blue;
+        const isSelected = selectedBacklogId === item.id;
+        const card = document.createElement('div');
+        card.draggable = true;
+        card.className = `group relative p-3 rounded-xl border ${st.bg} ${st.border} cursor-grab active:cursor-grabbing transition shadow-xs hover:shadow-sm ${isSelected ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-[#161920]' : ''}`;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0 ${st.dot}"></span>
+                <span class="text-xs font-bold truncate ${st.text}">${item.title}</span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span class="px-1.5 py-0.5 rounded font-semibold ${st.badge}">${item.device}</span>
+                <span class="text-gray-500 dark:text-gray-400 font-medium">${item.duration}분</span>
+              </div>
+              ${item.notes ? `<p class="mt-1 text-[10px] text-gray-500 dark:text-gray-400 truncate">${item.notes}</p>` : ''}
+            </div>
+            <button data-del-backlog="${item.id}" title="삭제" class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 p-0.5 text-xs transition">✕</button>
+          </div>
+        `;
+
+        // Drag start
+        card.addEventListener('dragstart', (e) => {
+          dragPayload = { type: 'backlog', id: item.id };
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('text/plain', item.id);
+        });
+
+        // Click to select
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-del-backlog]')) return;
+          selectedBacklogId = (selectedBacklogId === item.id) ? null : item.id;
+          updateSelectedHint();
+          renderBacklog();
+        });
+
+        // Delete backlog item
+        card.querySelector('[data-del-backlog]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.backlog = state.backlog.filter(x => x.id !== item.id);
+          if (selectedBacklogId === item.id) selectedBacklogId = null;
+          updateSelectedHint();
+          saveState();
+          renderBacklog();
+        });
+
+        list.appendChild(card);
+      });
+    }
+
+    function updateSelectedHint() {
+      const hint = document.getElementById('selected-hint');
+      const text = document.getElementById('selected-hint-text');
+      const item = state.backlog.find(x => x.id === selectedBacklogId);
+      if (item) {
+        hint.classList.remove('hidden');
+        text.textContent = `배치할 과제: ${item.title}`;
+      } else {
+        hint.classList.add('hidden');
+      }
+    }
+
+    function buildGridSkeleton() {
+      const header = document.getElementById('grid-header');
+      const body = document.getElementById('grid-body');
+      const timeAxis = document.getElementById('time-axis');
+
+      // Remove old day headers/cols if rebuilding
+      header.querySelectorAll('.day-head').forEach(n => n.remove());
+      body.querySelectorAll('.day-col').forEach(n => n.remove());
+      timeAxis.innerHTML = '';
+
+      DAYS.forEach((d, idx) => {
+        const th = document.createElement('div');
+        th.className = `day-head py-2.5 border-r border-gray-100 dark:border-gray-800 last:border-r-0 ${idx >= 5 ? 'text-blue-600 dark:text-blue-400' : ''}`;
+        th.textContent = d;
+        header.appendChild(th);
+      });
+
+      // Time labels
+      timeAxis.style.height = `${TOTAL_SLOTS * SLOT_HEIGHT}px`;
+      for (let s = 0; s < TOTAL_SLOTS; s++) {
+        const row = document.createElement('div');
+        row.style.height = `${SLOT_HEIGHT}px`;
+        row.className = `text-[10px] text-gray-400 pr-2 text-right leading-none flex items-start justify-end pt-1 ${s % 2 === 0 ? 'font-medium' : 'opacity-0'}`;
+        row.textContent = slotToTime(s);
+        timeAxis.appendChild(row);
+      }
+
+      // Position Dibot 22:00 line
+      const line = document.getElementById('dibot-shutdown-line');
+      line.style.top = `${DIBOT_SHUTDOWN_SLOT * SLOT_HEIGHT}px`;
+
+      // Day columns with 30-min drop slots
+      for (let d = 0; d < 7; d++) {
+        const col = document.createElement('div');
+        col.className = 'day-col relative border-r border-gray-100 dark:border-gray-800 last:border-r-0';
+        col.style.height = `${TOTAL_SLOTS * SLOT_HEIGHT}px`;
+        col.dataset.day = d;
+
+        for (let s = 0; s < TOTAL_SLOTS; s++) {
+          const cell = document.createElement('div');
+          cell.style.height = `${SLOT_HEIGHT}px`;
+          cell.dataset.day = d;
+          cell.dataset.slot = s;
+          const isHour = s % 2 === 0;
+          const isAfterShutdown = s >= DIBOT_SHUTDOWN_SLOT;
+          cell.className = `border-b ${isHour ? 'border-gray-200/60 dark:border-gray-800/80' : 'border-dashed border-gray-100 dark:border-gray-800/40'} ${isAfterShutdown ? 'bg-red-50/30 dark:bg-red-950/10' : ''} transition-colors cursor-pointer hover:bg-blue-50/30 dark:hover:bg-blue-900/10`;
+
+          // Click-to-place from selected backlog
+          cell.addEventListener('click', () => {
+            if (!selectedBacklogId) return;
+            placeBacklogItem(selectedBacklogId, d, s);
+          });
+
+          // Drag-and-drop handlers
+          cell.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            cell.classList.add('drop-active');
+          });
+          cell.addEventListener('dragleave', () => {
+            cell.classList.remove('drop-active');
+          });
+          cell.addEventListener('drop', (e) => {
+            e.preventDefault();
+            cell.classList.remove('drop-active');
+            if (!dragPayload) return;
+            if (dragPayload.type === 'backlog') {
+              placeBacklogItem(dragPayload.id, d, s);
+            } else if (dragPayload.type === 'block') {
+              moveBlock(dragPayload.id, d, s);
+            }
+            dragPayload = null;
+          });
+
+          col.appendChild(cell);
+        }
+
+        body.appendChild(col);
+      }
+    }
+
+    function placeBacklogItem(backlogId, day, startSlot) {
+      const item = state.backlog.find(x => x.id === backlogId);
+      if (!item) return;
+      const slots = Math.max(1, Math.round(item.duration / 30));
+      const clampedSlots = Math.min(slots, TOTAL_SLOTS - startSlot);
+
+      const newBlock = {
+        id: 'b-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        day,
+        startSlot,
+        slots: clampedSlots,
+        title: item.title,
+        color: item.color,
+        device: item.device,
+        notes: item.notes,
+        fixed: item.device === '학원·고정',
+        completed: false,
+      };
+      state.blocks.push(newBlock);
+      saveState();
+
+      if (isDibotViolation(newBlock.device, newBlock.startSlot, newBlock.slots)) {
+        showToast('⚠️ 22:00 디벗 셧다운 경고! 개인 패드/종이책으로 전환하세요.', 'warn');
+      } else {
+        showToast(`'${newBlock.title}' 배치됨 (${DAYS[day]} ${slotToTime(startSlot)})`, 'success');
+      }
+      renderBlocks();
+      renderDashboard();
+    }
+
+    function moveBlock(blockId, newDay, newStartSlot) {
+      const block = state.blocks.find(b => b.id === blockId);
+      if (!block || block.fixed) return;
+      block.day = newDay;
+      block.startSlot = Math.min(newStartSlot, TOTAL_SLOTS - block.slots);
+      saveState();
+
+      if (isDibotViolation(block.device, block.startSlot, block.slots)) {
+        showToast('⚠️ 22:00 이후 디벗 사용 불가! 개인 패드/종이책으로 전환하세요.', 'warn');
+      }
+      renderBlocks();
+      renderDashboard();
+    }
+
+    function renderBlocks() {
+      // Clear existing blocks
+      document.querySelectorAll('.schedule-block').forEach(el => el.remove());
+
+      state.blocks.forEach(block => {
+        const col = document.querySelector(`.day-col[data-day="${block.day}"]`);
+        if (!col) return;
+
+        const st = COLOR_STYLES[block.color] || COLOR_STYLES.blue;
+        const hasViolation = !block.fixed && isDibotViolation(block.device, block.startSlot, block.slots);
+        const top = block.startSlot * SLOT_HEIGHT;
+        const height = Math.max(SLOT_HEIGHT, block.slots * SLOT_HEIGHT);
+
+        const el = document.createElement('div');
+        el.draggable = !block.fixed;
+        el.style.top = `${top + 1}px`;
+        el.style.height = `${height - 2}px`;
+        el.className = `schedule-block absolute left-1 right-1 z-10 rounded-xl border ${st.bg} ${hasViolation ? 'border-red-500 ring-1 ring-red-400' : st.border} ${block.completed ? 'opacity-60' : ''} p-1.5 flex flex-col justify-between overflow-hidden shadow-xs transition group ${block.fixed ? 'cursor-default' : 'cursor-grab active:cursor-grabbing hover:shadow-md'}`;
+
+        const timeLabel = `${slotToTime(block.startSlot)}–${slotToTime(block.startSlot + block.slots)}`;
+
+        el.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-start justify-between gap-1">
+              <div class="flex items-center gap-1 min-w-0">
+                ${block.fixed
+                  ? `<span class="text-[10px] shrink-0" title="고정 일정">🔒</span>`
+                  : `<input type="checkbox" ${block.completed ? 'checked' : ''} class="chk-done w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer shrink-0" />`
+                }
+                <span class="text-[11px] font-bold truncate ${st.text} ${block.completed ? 'line-through' : ''}">${block.title}</span>
+              </div>
+              ${!block.fixed ? `<button class="btn-del opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 text-[10px] font-bold px-0.5 leading-none transition">✕</button>` : ''}
+            </div>
+            ${height >= 48 ? `
+              <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[9px] text-gray-500 dark:text-gray-400">
+                <span>${timeLabel}</span>
+                ${hasViolation ? `<span class="px-1 rounded bg-red-500 text-white font-bold">⚠ 셧다운</span>` : ''}
+              </div>
+            ` : ''}
+            ${height >= 72 && block.notes ? `<p class="mt-0.5 text-[9px] text-gray-500 dark:text-gray-400 truncate">${block.notes}</p>` : ''}
+          </div>
+          ${!block.fixed ? `
+            <div class="opacity-0 group-hover:opacity-100 flex items-center justify-end gap-1 transition mt-auto">
+              <button class="btn-shrink px-1 rounded bg-white/70 dark:bg-black/40 hover:bg-white text-[9px] font-bold" title="30분 줄이기">-30m</button>
+              <button class="btn-grow px-1 rounded bg-white/70 dark:bg-black/40 hover:bg-white text-[9px] font-bold" title="30분 늘리기">+30m</button>
+            </div>
+          ` : ''}
+        `;
+
+        if (!block.fixed) {
+          el.addEventListener('dragstart', (e) => {
+            dragPayload = { type: 'block', id: block.id };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', block.id);
+          });
+
+          const chk = el.querySelector('.chk-done');
+          chk.addEventListener('click', (e) => {
+            e.stopPropagation();
+            block.completed = chk.checked;
+            saveState();
+            renderBlocks();
+            renderDashboard();
+          });
+
+          el.querySelector('.btn-del').addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.blocks = state.blocks.filter(b => b.id !== block.id);
+            saveState();
+            renderBlocks();
+            renderDashboard();
+          });
+
+          el.querySelector('.btn-shrink').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (block.slots > 1) {
+              block.slots--;
+              saveState();
+              renderBlocks();
+              renderDashboard();
+            }
+          });
+
+          el.querySelector('.btn-grow').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (block.startSlot + block.slots < TOTAL_SLOTS) {
+              block.slots++;
+              saveState();
+              if (isDibotViolation(block.device, block.startSlot, block.slots)) {
+                showToast('⚠️ 22:00 디벗 셧다운 경고! 개인 패드/종이책으로 전환하세요.', 'warn');
+              }
+              renderBlocks();
+              renderDashboard();
+            }
+          });
+        }
+
+        col.appendChild(el);
+      });
+    }
+
+    // ==========================================
+    // Event Bindings & Init
+    // ==========================================
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      saveState();
+    });
+
+    document.getElementById('btn-clear-selection').addEventListener('click', () => {
+      selectedBacklogId = null;
+      updateSelectedHint();
+      renderBacklog();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      const ok = window.confirm('모든 변경 사항을 지우고 기본 시간표로 복원할까요?');
+      if (!ok) return;
+      const keepTheme = state.theme;
+      state = getDefaultState();
+      state.theme = keepTheme;
+      saveState();
+      renderBacklog();
+      renderBlocks();
+      renderDashboard();
+      showToast('기본 시간표로 복원되었습니다.', 'info');
+    });
+
+    // Export JSON
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `schedulebuilder-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON 백업 파일이 다운로드되었습니다.', 'success');
+    });
+
+    // Export Image (PNG)
+    document.getElementById('btn-export-img').addEventListener('click', async () => {
+      const target = document.getElementById('timetable-capture');
+      if (!target || typeof html2canvas === 'undefined') {
+        showToast('이미지 저장 기능을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.', 'warn');
+        return;
+      }
+
+      const btn = document.getElementById('btn-export-img');
+      btn.disabled = true;
+      showToast('시간표 이미지를 생성하고 있습니다...', 'info');
+
+      try {
+        const isDark = document.documentElement.classList.contains('dark');
+        const canvas = await html2canvas(target, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: isDark ? '#161920' : '#FFFFFF',
+          logging: false,
+          onclone: (clonedDoc) => {
+            const clonedTarget = clonedDoc.getElementById('timetable-capture');
+            const scrollWrap = clonedTarget?.querySelector('.overflow-x-auto');
+            if (scrollWrap) {
+              scrollWrap.style.overflow = 'visible';
+            }
+          }
+        });
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const previewImg = document.getElementById('preview-img');
+        const imgModal = document.getElementById('img-modal');
+        previewImg.src = dataUrl;
+        imgModal.classList.remove('hidden');
+        imgModal.classList.add('flex');
+
+        showToast('미리보기 창에서 이미지를 길게 눌러 저장하세요!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('이미지 생성 중 오류가 발생했습니다.', 'warn');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Image Preview Modal Controls
+    const imgModal = document.getElementById('img-modal');
+    const closeImgModal = () => {
+      imgModal.classList.add('hidden');
+      imgModal.classList.remove('flex');
+    };
+    document.getElementById('btn-close-img-modal').addEventListener('click', closeImgModal);
+    document.getElementById('btn-close-img-modal-2').addEventListener('click', closeImgModal);
+    document.getElementById('btn-direct-download').addEventListener('click', () => {
+      const dataUrl = document.getElementById('preview-img').src;
+      if (!dataUrl) return;
+      const link = document.createElement('a');
+      link.download = `schedulebuilder-${new Date().toISOString().slice(0, 10)}.png`;
+      link.href = dataUrl;
+      link.click();
+    });
+
+    // Import JSON
+    document.getElementById('input-import').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (imported && Array.isArray(imported.backlog) && Array.isArray(imported.blocks)) {
+            state = imported;
+            applyTheme();
+            saveState();
+            renderBacklog();
+            renderBlocks();
+            renderDashboard();
+            showToast('시간표를 성공적으로 불러왔습니다.', 'success');
+          } else {
+            showToast('올바른 ScheduleBuilder JSON 파일이 아닙니다.', 'warn');
+          }
+        } catch {
+          showToast('파일을 읽는 중 오류가 발생했습니다.', 'warn');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Modal Controls
+    const modal = document.getElementById('task-modal');
+    const openModal = () => { modal.classList.remove('hidden'); modal.classList.add('flex'); };
+    const closeModal = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+
+    document.getElementById('btn-open-modal').addEventListener('click', openModal);
+    document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+
+    document.getElementById('task-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('f-title').value.trim();
+      const color = document.getElementById('f-color').value;
+      const duration = parseInt(document.getElementById('f-duration').value, 10);
+      const device = document.getElementById('f-device').value;
+      const notes = document.getElementById('f-notes').value.trim();
+
+      if (!title) return;
+      state.backlog.unshift({
+        id: 't-' + Date.now(),
+        title, color, duration, device, notes
+      });
+      saveState();
+      renderBacklog();
+      e.target.reset();
+      closeModal();
+      showToast(`'${title}' 과제가 백로그에 추가되었습니다.`, 'success');
+    });
+
+    // Initialize Application
+    applyTheme();
+    buildGridSkeleton();
+    renderBacklog();
+    renderBlocks();
+    renderDashboard();
+  </script>
+</body>
+</html>
