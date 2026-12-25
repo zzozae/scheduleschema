@@ -1,0 +1,81 @@
+async function downloadWallpaper() {
+  const target = document.getElementById('schedule-grid'); // 시간표 영역의 ID에 맞게 확인해 주세요
+  if (!target) {
+    alert('시간표 영역을 찾을 수 없습니다.');
+    return;
+  }
+
+  try {
+    // 1. iPhone 12 정확한 해상도 (1170 x 2532) 캔버스 생성
+    const W = 1170;
+    const H = 2532;
+    const wallpaperCanvas = document.createElement('canvas');
+    wallpaperCanvas.width = W;
+    wallpaperCanvas.height = H;
+    const ctx = wallpaperCanvas.getContext('2d');
+
+    // 배경색 채우기 (다크모드/라이트모드에 맞춰 색상 변경 가능)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 현재 시간표 HTML을 고화질 캔버스로 캡처
+    const rawCanvas = await html2canvas(target, {
+      scale: 2,
+      backgroundColor: null,
+      useCORS: true
+    });
+
+    // 3. 안전 영역 계산 (시계 + 하단 음악 위젯 회피)
+    const TOP_SAFE = 680;     // 상단 시계 & 위젯 공간
+    const BOTTOM_SAFE = 550;  // 하단 음악 위젯 & 손전등/카메라 공간
+    const SIDE_PADDING = 44;  // 좌우 여백
+
+    const availW = W - SIDE_PADDING * 2;
+    const availH = H - TOP_SAFE - BOTTOM_SAFE;
+
+    // 비율 유지하면서 안전 영역 안에 딱 맞게 축소/확대
+    const scale = Math.min(availW / rawCanvas.width, availH / rawCanvas.height);
+    const drawW = rawCanvas.width * scale;
+    const drawH = rawCanvas.height * scale;
+
+    // 가로 중앙, 안전 영역 내 세로 중앙 배치
+    const drawX = (W - drawW) / 2;
+    const drawY = TOP_SAFE + (availH - drawH) / 2;
+
+    ctx.drawImage(rawCanvas, drawX, drawY, drawW, drawH);
+
+    // 4. 다운로드 실행
+    wallpaperCanvas.toBlob(async (blob) => {
+      const fileName = 'ScheduleSchema_iPhone12.png';
+
+      // iPhone Safari: 공유 시트(이미지 저장) 우선 시도
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'ScheduleSchema 배경화면'
+          });
+          return;
+        } catch (err) {
+          // 사용자가 공유를 취소한 경우 일반 다운로드로 진행하지 않고 종료
+          if (err.name === 'AbortError') return;
+        }
+      }
+
+      // PC(Windows) 및 일반 브라우저: 즉시 다운로드
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+
+  } catch (e) {
+    console.error(e);
+    alert('배경화면 생성 중 오류가 발생했습니다.');
+  }
+}
